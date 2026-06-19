@@ -1,0 +1,46 @@
+---
+description: How to read text or a response aloud using the Hibiki text-to-speech CLI
+alwaysApply: false
+---
+
+# Speak aloud with Hibiki
+
+When the user asks to "read that aloud", "say it", "speak this", or otherwise wants
+audio output, use the `hibiki` CLI to send text to the running Hibiki app for
+text-to-speech. This works without selecting text in any window.
+
+## Requirements
+
+- The Hibiki app must be running (speaker icon in the menu bar).
+- A TTS provider and API key must be configured in Hibiki Settings (ElevenLabs or OpenAI).
+- If `hibiki` is not on PATH, call the bundled binary at
+  `/Applications/Hibiki.app/Contents/MacOS/hibiki-cli` (or `./.build/debug/hibiki-cli`
+  in this repo).
+
+## Commands
+
+Speak a short message (for example, a summary of what you just did):
+
+```bash
+hibiki --text "Done. I added the floating speak button and wired it to the TTS pipeline."
+```
+
+Speak a long answer concisely (summarize first):
+
+```bash
+hibiki --text "<long text>" --summarize
+```
+
+Read a file aloud:
+
+```bash
+hibiki --file-name path/to/notes.md
+```
+
+## Guidance
+
+- Prefer a one or two sentence spoken summary of your response rather than reading the
+  entire message verbatim, unless the user asks for the full text.
+- Strip code blocks, URLs, and markdown before speaking; pass clean prose to `--text`.
+- Keep each spoken chunk under ~32KB (the CLI's URL-encoded limit); use `--summarize`
+  for anything longer.

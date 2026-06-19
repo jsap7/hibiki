@@ -37,6 +37,83 @@ final class AccessibilityManager {
         return tryClipboardMethod()
     }
 
+    /// Lightweight, side-effect-free read of the current selection for the floating HUD.
+    ///
+    /// Unlike `getSelectedText()` this NEVER falls back to the clipboard (simulated Cmd+C),
+    /// so it is safe to call on a timer/polling loop without clobbering the user's pasteboard
+    /// or injecting synthetic keystrokes. Returns the selected text together with its on-screen
+    /// bounds (Cocoa, bottom-left origin) when the focused element exposes them.
+    func selectionInfoViaAX() -> SelectionInfo? {
+        guard AXIsProcessTrusted() else { return nil }
+        guard let frontApp = NSWorkspace.shared.frontmostApplication else { return nil }
+
+        let appElement = AXUIElementCreateApplication(frontApp.processIdentifier)
+
+        var focusedElement: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focusedElement) == .success,
+              let element = focusedElement else {
+            return nil
+        }
+        let axElement = element as! AXUIElement
+
+        var selectedTextRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axElement, kAXSelectedTextAttribute as CFString, &selectedTextRef) == .success,
+              let text = selectedTextRef as? String else {
+            return nil
+        }
+
+        // Chrome and some web views report a non-breaking space for empty selections.
+        let cleaned = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\u{00A0}", with: "")
+        guard !cleaned.isEmpty else { return nil }
+
+        return SelectionInfo(text: text, bounds: selectionBounds(for: axElement))
+    }
+
+    /// Resolves the on-screen rectangle of the current selection range, converted to
+    /// Cocoa coordinates (bottom-left origin). Returns nil when the element does not
+    /// support the parameterized bounds attribute (common in browsers / Electron).
+    private func selectionBounds(for element: AXUIElement) -> CGRect? {
+        var rangeRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
+              let rangeValue = rangeRef else {
+            return nil
+        }
+        let rangeAXValue = rangeValue as! AXValue
+        guard AXValueGetType(rangeAXValue) == .cfRange else { return nil }
+
+        var boundsRef: CFTypeRef?
+        let boundsResult = AXUIElementCopyParameterizedAttributeValue(
+            element,
+            kAXBoundsForRangeParameterizedAttribute as CFString,
+            rangeAXValue,
+            &boundsRef
+        )
+        guard boundsResult == .success, let boundsValue = boundsRef else { return nil }
+        let boundsAXValue = boundsValue as! AXValue
+        guard AXValueGetType(boundsAXValue) == .cgRect else { return nil }
+
+        var rect = CGRect.zero
+        guard AXValueGetValue(boundsAXValue, .cgRect, &rect), rect.width > 0 || rect.height > 0 else {
+            return nil
+        }
+
+        return Self.convertToCocoaScreenRect(rect)
+    }
+
+    /// Accessibility rectangles use a top-left global origin; convert to Cocoa's
+    /// bottom-left origin so the rect can be used directly for NSPanel placement.
+    private static func convertToCocoaScreenRect(_ axRect: CGRect) -> CGRect {
+        guard let primaryHeight = NSScreen.screens.first?.frame.height else { return axRect }
+        return CGRect(
+            x: axRect.origin.x,
+            y: primaryHeight - axRect.origin.y - axRect.height,
+            width: axRect.width,
+            height: axRect.height
+        )
+    }
+
     private func tryAccessibilityAPI(for frontApp: NSRunningApplication) -> String? {
         // Create element for the frontmost app
         let appElement = AXUIElementCreateApplication(frontApp.processIdentifier)
@@ -164,6 +241,13 @@ final class AccessibilityManager {
         cUp?.post(tap: .cghidEventTap)
         cmdUp?.post(tap: .cghidEventTap)
     }
+}
+
+/// A selection captured non-destructively via the Accessibility API.
+struct SelectionInfo {
+    let text: String
+    /// On-screen bounds in Cocoa coordinates (bottom-left origin), when available.
+    let bounds: CGRect?
 }
 
 enum AccessibilityError: Error, LocalizedError {

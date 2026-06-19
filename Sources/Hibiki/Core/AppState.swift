@@ -108,6 +108,23 @@ final class AppState: ObservableObject {
     @AppStorage("panelPosition") var panelPosition: String = PanelPosition.topRight.rawValue
     @Published var isPanelCollapsed: Bool = false
 
+    // Floating selection HUD ("speak" button shown when text is highlighted)
+    @AppStorage("selectionHUDEnabled") var selectionHUDEnabled: Bool = true
+    @AppStorage("selectionHUDPosition") var selectionHUDPosition: String = SelectionHUDPosition.above.rawValue
+    @AppStorage("selectionHUDMinLength") var selectionHUDMinLength: Int = 1
+    /// Comma/newline separated bundle identifiers where the HUD should never appear.
+    @AppStorage("selectionHUDExcludedApps") var selectionHUDExcludedApps: String = ""
+
+    /// Parsed set of excluded bundle identifiers for quick lookup.
+    var selectionHUDExcludedBundleIDs: Set<String> {
+        Set(
+            selectionHUDExcludedApps
+                .split(whereSeparator: { $0 == "," || $0 == "\n" })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        )
+    }
+
     // Summarization settings
     @AppStorage("summarizationModel") var summarizationModel: String = LLMModel.gpt5Nano.rawValue
     @AppStorage("summarizationPrompt") var summarizationPrompt: String = AppState.defaultSummarizationPrompt
@@ -967,6 +984,40 @@ final class AppState: ObservableObject {
             logger.error("Manual request failed: \(error.localizedDescription)", source: "Manual")
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Speaks text captured by the floating selection HUD.
+    ///
+    /// The HUD has already read the selection non-destructively, so unlike the hotkey path
+    /// this takes the text directly instead of re-querying the Accessibility API. It runs
+    /// through the same request queue as every other source.
+    @MainActor
+    func speakSelectionText(_ text: String) async {
+        guard shouldAllowRequest(.manual) else { return }
+
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        if isPaused {
+            resumePlayback()
+            return
+        }
+        if isPlaying {
+            stopPlayback()
+        }
+
+        errorMessage = nil
+        requestPanelPinForManualSelection()
+
+        enqueueRequest(
+            source: .manual,
+            text: text,
+            shouldSummarize: false,
+            targetLanguage: nil,
+            summarizationPromptOverride: nil,
+            ttsConfigurationOverride: nil
+        )
+        processNextRequestIfPossible()
     }
 
     /// Update playback speed in real-time (also persists the setting)

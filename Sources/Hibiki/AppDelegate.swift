@@ -18,6 +18,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var historyEntriesObserver: AnyCancellable?
     private var manualPanelPinObserver: AnyCancellable?
     private var keyboardMonitor: Any?
+    private var selectionHUDController: SelectionHUDController?
+    private var hudPermissionRetryTimer: Timer?
     private var lastHotkeyTime: Date?
     private var pinnedPanelDisplayID: CGDirectDisplayID?
     private var usePinnedPanelScreen = false
@@ -56,6 +58,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Check permissions on launch (just log the result, don't need to store it)
         let hasAccess = PermissionManager.shared.checkAccessibility()
         print("[Hibiki] Accessibility permission on launch: \(hasAccess)")
+
+        // Start the floating selection HUD (speak button on text selection)
+        setupSelectionHUD()
 
         // Check if CLI should be offered for installation
         checkCLIInstallation()
@@ -566,6 +571,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         StreamingAudioPlayer.shared.stop()
         removeKeyboardMonitor()
+        hudPermissionRetryTimer?.invalidate()
+        hudPermissionRetryTimer = nil
+        MainActor.assumeIsolated {
+            selectionHUDController?.stop()
+        }
+    }
+
+    // MARK: - Selection HUD
+
+    private func setupSelectionHUD() {
+        // AppKit delegate callbacks run on the main thread, so it is safe to drive the
+        // main-actor-isolated controller directly here.
+        MainActor.assumeIsolated {
+            let controller = SelectionHUDController(appState: AppState.shared)
+            selectionHUDController = controller
+            controller.start()
+        }
+
+        // The monitor only attaches once Accessibility is trusted. If permission isn't
+        // granted yet, retry until it is so the HUD activates without an app restart.
+        guard !PermissionManager.shared.checkAccessibility() else { return }
+        hudPermissionRetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] timer in
+            guard PermissionManager.shared.checkAccessibility() else { return }
+            MainActor.assumeIsolated {
+                self?.selectionHUDController?.start()
+            }
+            timer.invalidate()
+            self?.hudPermissionRetryTimer = nil
+        }
     }
 
     // MARK: - URL Scheme Handling

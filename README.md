@@ -15,10 +15,26 @@ A macOS menu bar app that reads selected text aloud using OpenAI or ElevenLabs t
 
 [![Read the Hibiki walkthrough blog post](docs/demo.png)](https://roberttlange.com/index.html#posts/blog/02-hibiki-tts.md)
 
+> ## Fork
+>
+> This is a fork of [**RobertTLange/hibiki**](https://github.com/RobertTLange/hibiki) by
+> [Robert T. Lange](https://github.com/RobertTLange). All original credit goes to the upstream
+> author. This fork adds a **floating "Speak" button** that appears next to highlighted text
+> in any app, so you can read a selection aloud with a single click instead of only via the
+> global hotkey — a "Wispr Flow in reverse" for text-to-speech output.
+>
+> **What's new in this fork:**
+> - System-wide selection monitoring (`Sources/Hibiki/Selection/`) using the Accessibility
+>   API with a non-destructive read that never touches the clipboard.
+> - A floating speak/stop pill positioned next to the selection, with multi-monitor clamping.
+> - Settings to enable/disable the button, choose its position, set a minimum selection
+>   length, exclude specific apps, and launch at login.
+
 ## Features
 
 | Feature | Description |
 |---------|-------------|
+| **Floating Speak Button** | A pill appears next to highlighted text in any app; click to read it aloud (fork addition) |
 | **Agent Integration** | Built-in skill + hook templates for agent-driven spoken output |
 | **Global Hotkeys** | Option+F for TTS, Shift+Option+F for Summarize+TTS |
 | **Streaming Audio** | Audio plays as it's generated for fast response |
@@ -167,9 +183,14 @@ Sources/
 └── Hibiki/
     ├── HibikiApp.swift              # App entry point
     ├── AppDelegate.swift            # Menu bar setup, window management, URL handling
+    ├── Selection/                   # Floating speak button (fork addition)
+    │   ├── SelectionMonitor.swift       # System-wide selection detection (AX + polling)
+    │   ├── SelectionHUDController.swift # Floating panel lifecycle + positioning
+    │   └── SelectionHUDView.swift       # The speak/stop pill UI
     ├── Core/
     │   ├── AppState.swift           # Main application state
     │   ├── AccessibilityManager.swift   # Text selection via accessibility API
+    │   ├── LaunchAtLogin.swift          # Launch-at-login via SMAppService (fork addition)
     │   ├── CLIRequestHandler.swift  # Handles CLI requests via URL scheme
     │   ├── PocketTTSRuntimeManager.swift # Managed local Pocket runtime install/start/health
     │   ├── PermissionManager.swift      # Permission checking

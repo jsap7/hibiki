@@ -10,6 +10,7 @@ struct ConfigurationTab: View {
     @State private var showOpenAIKey = false
     @State private var showElevenLabsKey = false
     @State private var hasAccessibility = false
+    @State private var launchAtLogin = false
     @State private var cliInstallStatus: CLIInstallStatus = .unknown
     @State private var isInstallingCLI = false
     @State private var isInstallingPocketRuntime = false
@@ -749,6 +750,80 @@ struct ConfigurationTab: View {
                     .padding(.vertical, 4)
                 }
 
+                // Floating Speak Button (selection HUD)
+                GroupBox("Floating Speak Button") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle("Show speak button when text is selected", isOn: $appState.selectionHUDEnabled)
+
+                        Text("A small button appears next to highlighted text in any app. Click it to read the selection aloud.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+
+                        Divider()
+
+                        HStack(spacing: 8) {
+                            Text("Position:")
+                            Picker("", selection: $appState.selectionHUDPosition) {
+                                ForEach(SelectionHUDPosition.allCases) { position in
+                                    Text(position.displayName).tag(position.rawValue)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .fixedSize()
+                            .disabled(!appState.selectionHUDEnabled)
+                        }
+
+                        HStack(spacing: 8) {
+                            Text("Minimum selection length:")
+                            Text("\(appState.selectionHUDMinLength)")
+                                .font(.system(.body, design: .monospaced))
+                            Stepper("", value: $appState.selectionHUDMinLength, in: 1...100)
+                                .labelsHidden()
+                                .fixedSize()
+                                .disabled(!appState.selectionHUDEnabled)
+                            Text("characters")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Excluded apps (bundle IDs, comma or newline separated):")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            TextEditor(text: $appState.selectionHUDExcludedApps)
+                                .font(.system(.body, design: .monospaced))
+                                .frame(height: 50)
+                                .scrollContentBackground(.hidden)
+                                .background(Color(NSColor.textBackgroundColor))
+                                .cornerRadius(4)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
+                                )
+                                .disabled(!appState.selectionHUDEnabled)
+                            Text("Example: com.apple.Passwords, com.1password.1password")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        Divider()
+
+                        Toggle("Launch Hibiki at login", isOn: Binding(
+                            get: { launchAtLogin },
+                            set: { newValue in
+                                LaunchAtLogin.setEnabled(newValue)
+                                launchAtLogin = LaunchAtLogin.isEnabled
+                            }
+                        ))
+                        Text("Requires Hibiki to be installed in /Applications.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 // Row 4: Summarization + Translation
                 HStack(alignment: .top, spacing: 16) {
                     // Summarization Section
@@ -850,6 +925,7 @@ struct ConfigurationTab: View {
         .onAppear {
             checkPermissions(autoOpen: true)
             checkCLIStatus()
+            launchAtLogin = LaunchAtLogin.isEnabled
         }
     }
 
